@@ -7,10 +7,36 @@ import {
   Page,
   Text,
   BlockStack,
+  InlineStack,
+  Button,
 } from "@shopify/polaris";
 import { TitleBar } from "@shopify/app-bridge-react";
+import type { LoaderFunctionArgs } from "@remix-run/node";
+import { json } from "@remix-run/node";
+import { useLoaderData, useRevalidator } from "@remix-run/react";
+import { listSanityWebhookLogs } from "../sanity-webhook-log.server";
+import db from "../db.server";
+
+const SHOP_DOMAIN = process.env.SHOP_DOMAIN || "mstore7777.myshopify.com";
+const OFFLINE_SESSION_ID = `offline_${SHOP_DOMAIN}`;
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  const offlineSession = await db.session.findUnique({
+    where: { id: OFFLINE_SESSION_ID },
+    select: { id: true, shop: true, scope: true },
+  });
+  return json({
+    logs: listSanityWebhookLogs(50),
+    hasOfflineSession: Boolean(offlineSession?.id),
+    offlineSessionId: OFFLINE_SESSION_ID,
+  });
+};
 
 export default function AdditionalPage() {
+  const { logs, hasOfflineSession, offlineSessionId } =
+    useLoaderData<typeof loader>();
+  const revalidator = useRevalidator();
+
   return (
     <Page>
       <TitleBar title="Additional page" />
@@ -18,29 +44,74 @@ export default function AdditionalPage() {
         <Layout.Section>
           <Card>
             <BlockStack gap="300">
-              <Text as="p" variant="bodyMd">
-                The app template comes with an additional page which
-                demonstrates how to create multiple pages within app navigation
-                using{" "}
-                <Link
-                  url="https://shopify.dev/docs/apps/tools/app-bridge"
-                  target="_blank"
-                  removeUnderline
+              <InlineStack align="space-between" blockAlign="center">
+                <Text as="h2" variant="headingMd">
+                  Sanity webhook log
+                </Text>
+                <Button
+                  onClick={() => revalidator.revalidate()}
+                  loading={revalidator.state === "loading"}
                 >
-                  App Bridge
-                </Link>
-                .
-              </Text>
-              <Text as="p" variant="bodyMd">
-                To create your own page and have it show up in the app
-                navigation, add a page inside <Code>app/routes</Code>, and a
-                link to it in the <Code>&lt;NavMenu&gt;</Code> component found
-                in <Code>app/routes/app.jsx</Code>.
-              </Text>
+                  Refresh
+                </Button>
+              </InlineStack>
+
+              {!hasOfflineSession && (
+                <Box
+                  padding="400"
+                  background="bg-surface-critical"
+                  borderRadius="200"
+                >
+                  <Text as="p" variant="bodyMd" fontWeight="semibold">
+                    Offline token not found
+                  </Text>
+                  <Text as="p" variant="bodyMd">
+                    The webhook needs an offline session to create blogs. Open this
+                    app from Shopify Admin (Apps → Sanity Sync) and load any
+                    page so the app can save the token. If you just reinstalled,
+                    open the app once from the store — that will create the
+                    session.
+                  </Text>
+                  <Text as="p" variant="bodyMd" tone="subdued">
+                    Session ID we look for: <code>{offlineSessionId}</code>
+                  </Text>
+                </Box>
+              )}
+
+              {logs.length === 0 ? (
+                <Text as="p" variant="bodyMd">
+                  No events yet. Create a document in Sanity to trigger the webhook.
+                </Text>
+              ) : (
+                <Box
+                  padding="400"
+                  background="bg-surface-active"
+                  borderWidth="025"
+                  borderRadius="200"
+                  borderColor="border"
+                  overflowX="scroll"
+                >
+                  <pre style={{ margin: 0 }}>
+                    <code>{JSON.stringify(logs, null, 2)}</code>
+                  </pre>
+                </Box>
+              )}
             </BlockStack>
           </Card>
         </Layout.Section>
         <Layout.Section variant="oneThird">
+          <Card>
+            <BlockStack gap="200">
+              <Text as="h2" variant="headingMd">
+                Webhook status
+              </Text>
+              <Text as="p" variant="bodyMd">
+                {hasOfflineSession
+                  ? "Offline session found — webhook can create blogs."
+                  : "No offline session — open the app from the store first."}
+              </Text>
+            </BlockStack>
+          </Card>
           <Card>
             <BlockStack gap="200">
               <Text as="h2" variant="headingMd">

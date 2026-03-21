@@ -43,7 +43,8 @@ export default defineConfig({
     cors: {
       preflightContinue: true,
     },
-    port: Number(process.env.PORT || 3000),
+    // Prefer LOCALHOST_PORT so ngrok/custom tunnel port is respected (CLI overrides PORT)
+    port: Number(process.env.LOCALHOST_PORT || process.env.PORT || 3000),
     hmr: hmrConfig,
     fs: {
       // See https://vitejs.dev/config/server-options.html#server-fs-allow for more information
